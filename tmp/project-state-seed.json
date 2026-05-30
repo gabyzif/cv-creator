@@ -1,0 +1,100 @@
+{
+  "userId": "7f7a53fd-424e-4a85-a5b8-edf3c2e019ee",
+  "questionAnswers": [
+    {
+      "questionId": "1",
+      "answer": "Support to the end user nivel L1 L2 ",
+      "skipped": false
+    },
+    {
+      "questionId": "2",
+      "answer": "Hace un par de semanas descubrimos que injectando los drivers de los odenadores por intune automatic amente decta lo que falta y te lo manda por window supdate, entonces te puede meter 30 40 drivers faltantes actualziarlos a todo y te soluciona los problemas",
+      "skipped": false
+    },
+    {
+      "questionId": "3",
+      "answer": "5/dia",
+      "skipped": false
+    },
+    {
+      "questionId": "4",
+      "answer": "Lifecicle its 5 years. Ownership 220 in the office + aprox 200 en las plantas. refresh and decomission en todo espania y portugal",
+      "skipped": false
+    },
+    {
+      "questionId": "5",
+      "answer": "Emas IT:\nLa red mas compleja que tuve era de una agencia de seguros que se llamaba Araitor. Eran 20 empleados pero tenian  1host con 2 seridores, 1 que administraba el dominio, otro que manejaba las conexiones remotas para le RDP de windows y despues teniamos un tercer servioor que era un hierro aparte y tenia servicio de hostings para otra emrpesa que era de la misma persona, habia 17 computadoras con dominio usando espacio en disco, osea no quedaba nada localizado, conexiones remotas a la computadora porque todo eso lo adminsitraba windows pero no se si es SSH. SSH se usa para conectar al servidor. Detras del firewal que conectaba de VPN.  Era una red minima pero compleja y a todo esto le sumas un NASS - backup.",
+      "skipped": false
+    },
+    {
+      "questionId": "6",
+      "answer": "Networking technologies\nlos inalambricos microtic, trabajado con synology, CUNAPP.\nSetie todo up. senior level responsabilities\nvirtualizando con vimware\nvirtualizando hiperuv\nusabamos hiperv porque window server te da la opcion de usr las 4 conecciones que puede usarse como un raid y ahi generas conexiones virtuales porque le asignas un anchio de banda y coneccion aca en tal rango de ip.",
+      "skipped": false
+    },
+    {
+      "questionId": "7",
+      "answer": "We made with Microtic hemos hecho enlaces inalamgricos a diferentes partes de barcelona con un alcance de mas de 1km para conectar sucursales de una empresa\nhemos montado sistemas de seguridas con los nass tehcnolgoies usando camaras de ip usando los nass\ntrabaje con fibra optica de mas de 2km para Salto grande",
+      "skipped": false
+    },
+    {
+      "questionId": "8",
+      "answer": "Si. he coordinado un equipod de 4 personas para el proyecto de montaje de la cabina de peaje con la cierre de anilaldo de fibra optica montando un rac con todo el sistema de seguridad de ip y el mismo rac de sistema de seguridad en salto grande.\nactualemte soy el SPOC. no liderdo nada pero cuando alguien necesita una ayuda van a mi directamente\nademas fui jefe mi propia empresa de Manzana Mordida Concordia e Informatica 2",
+      "skipped": false
+    },
+    {
+      "questionId": "9",
+      "answer": "Router Cisco\nSalesforce\nFirewall Fortinent\nSistemas de seguridad hik vision. tengo cursos hechos de eso.\n\"soy argentino, hice de todo\".\ntp-likn\nwikiti\nCisco Meraki",
+      "skipped": false
+    },
+    {
+      "questionId": "10",
+      "answer": "si. leer las preguntas anteriores",
+      "skipped": false
+    },
+    {
+      "questionId": "11",
+      "answer": "Ahi coordine el equipo tecnico.\ngestion y compra de hardware\nmontaje e instalacion de los sistemas\ncableado y montaje de los dispositivos\ntendido de la fibra optica y cableado estrucutado y multipart telefonico\ncoordinacion entre la administacion de salto grande y todo lo que es administracon",
+      "skipped": false
+    },
+    {
+      "questionId": "12",
+      "answer": "3-4 personas",
+      "skipped": false
+    },
+    {
+      "questionId": "13",
+      "answer": "",
+      "skipped": false
+    },
+    {
+      "questionId": "14",
+      "answer": "si. en mi dia a dia. leer las respuestas anteriores.",
+      "skipped": false
+    },
+    {
+      "questionId": "15",
+      "answer": "MFA, conditional access, endpoint encryption, antivirus/EDR, certificate management, account audits, shared mailbox permissions, or security policy enforcement.",
+      "skipped": false
+    },
+    {
+      "questionId": "16",
+      "answer": "en mi empresa era una PYME y hacia todo eso",
+      "skipped": false
+    },
+    {
+      "questionId": "17",
+      "answer": "industrial, corporate, public-sector, retail, executive users, remote users, or mixed environments.",
+      "skipped": false
+    },
+    {
+      "questionId": "18",
+      "answer": "window server 2000 - hasta window server 2022\nosx lion hasta ahora",
+      "skipped": false
+    },
+    {
+      "questionId": "19",
+      "answer": "",
+      "skipped": false
+    }
+  ]
+}

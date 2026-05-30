@@ -1,0 +1,16 @@
+{
+  "name": "cv-upgrader",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@9.12.3",
+  "scripts": {
+    "dev": "pnpm --filter @cv-upgrader/web dev",
+    "dev:web": "pnpm --filter @cv-upgrader/web dev",
+    "dev:api": "pnpm --filter @cv-upgrader/api dev",
+    "start": "pnpm --filter @cv-upgrader/web start",
+    "start:api": "pnpm --filter @cv-upgrader/api dev",
+    "build": "pnpm --filter @cv-upgrader/shared build && pnpm --filter @cv-upgrader/web build && pnpm --filter @cv-upgrader/api build",
+    "lint": "pnpm --filter @cv-upgrader/web lint && pnpm --filter @cv-upgrader/api lint",
+    "typecheck": "pnpm --filter @cv-upgrader/web typecheck && pnpm --filter @cv-upgrader/api typecheck"
+  }
+}

@@ -1,0 +1,10 @@
+.next
+node_modules
+dist
+coverage
+.DS_Store
+*.log
+
+.env.local
+/web/.env.local
+/api/.env.local
