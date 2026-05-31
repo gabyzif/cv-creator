@@ -17,6 +17,8 @@ const fastQuestions: GeneratedCvQuestion[] = [
     id: "fast-1",
     prompt: "What ideal job are you targeting right now?",
     helperText: "Be as concrete as you can about title, level, and direction.",
+    exampleAnswer: "",
+    suggestedAnswer: "",
     category: "keywords",
     required: true,
     whyThisMatters: "It helps shape the angle and wording of the whole CV."
@@ -25,6 +27,8 @@ const fastQuestions: GeneratedCvQuestion[] = [
     id: "fast-2",
     prompt: "What experience or strengths should this CV highlight most?",
     helperText: "Focus on the things that will make a recruiter pay attention quickly.",
+    exampleAnswer: "",
+    suggestedAnswer: "",
     category: "achievements",
     required: true,
     whyThisMatters: "It tells the draft what should stand out instead of burying your strongest points."
@@ -33,6 +37,8 @@ const fastQuestions: GeneratedCvQuestion[] = [
     id: "fast-3",
     prompt: "What is missing or weak in the current CV that we should improve?",
     helperText: "Examples: unclear achievements, weak summary, missing leadership, poor structure, missing tools.",
+    exampleAnswer: "",
+    suggestedAnswer: "",
     category: "gaps",
     required: true,
     whyThisMatters: "It helps the new draft fix the right problems first."
@@ -60,6 +66,7 @@ export function CreateFastQuestionsPageView() {
     const nextAnswer: QuestionAnswer = {
       questionId: currentQuestion.id,
       answer: answerValue,
+      roleTags: [],
       skipped: false
     };
 

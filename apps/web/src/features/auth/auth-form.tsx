@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
@@ -10,13 +10,15 @@ import { useAuth } from "./auth-provider";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
-  const { registerWithPassword, signInWithPassword } = useAuth();
+  const searchParams = useSearchParams();
+  const { registerWithPassword, signInWithGoogle, signInWithPassword } = useAuth();
   const [email, setEmail] = useState(mode === "login" ? "maya@example.com" : "");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isLogin = mode === "login";
+  const callbackUrl = searchParams.get("callbackUrl") || "/app";
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -24,7 +26,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     setErrorMessage("");
 
     const result = isLogin
-      ? await signInWithPassword(email, password)
+      ? await signInWithPassword(email, password, callbackUrl)
       : await registerWithPassword(email, password);
 
     if (result.error) {
@@ -33,7 +35,19 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       return;
     }
 
-    router.push(isLogin ? "/app" : "/register/confirm");
+    router.push(isLogin ? callbackUrl : "/register/confirm");
+  };
+
+  const handleGoogleSignIn = async () => {
+    setIsSubmitting(true);
+    setErrorMessage("");
+
+    const result = await signInWithGoogle(callbackUrl);
+
+    if (result.error) {
+      setErrorMessage(result.error);
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -44,10 +58,18 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           {isLogin ? "Open your CV workspace." : "Create your account to start."}
         </h1>
         <p className="card__text">
-          Use email and password for this first Mongo-based auth pass. Social sign-in can come
-          back after the foundation is stable.
+          Use Google or email and password. Both routes now land in the same Mongo-based account
+          model.
         </p>
         {errorMessage ? <p className="form-error">{errorMessage}</p> : null}
+        <div className="form-stack">
+          <Button disabled={isSubmitting} onClick={handleGoogleSignIn} type="button" variant="secondary">
+            Continue with Google
+          </Button>
+        </div>
+        <div className="auth-divider">
+          <span>or</span>
+        </div>
         <form className="form-stack" onSubmit={handleSubmit}>
           <TextField
             autoComplete="email"

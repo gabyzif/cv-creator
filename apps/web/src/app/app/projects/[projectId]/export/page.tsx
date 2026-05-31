@@ -1,5 +1,11 @@
 import { ExportPageView } from "../../../../../features/export/export-page-view";
 
-export default function ExportPage() {
-  return <ExportPageView />;
+export default async function ExportPage({
+  params
+}: {
+  params: Promise<{ projectId: string }>;
+}) {
+  const { projectId } = await params;
+
+  return <ExportPageView projectId={projectId} />;
 }

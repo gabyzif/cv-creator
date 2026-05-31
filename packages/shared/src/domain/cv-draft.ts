@@ -18,6 +18,8 @@ export interface GeneratedCvQuestion {
   id: string;
   prompt: string;
   helperText: string;
+  exampleAnswer: string;
+  suggestedAnswer: string;
   category:
     | "achievements"
     | "tools"
@@ -35,6 +37,7 @@ export interface GeneratedCvQuestion {
 }
 
 export interface GeneratedQuestionSet {
+  version?: number;
   focusArea: string;
   roleSummary: string;
   questions: GeneratedCvQuestion[];
@@ -44,6 +47,8 @@ export interface GeneratedQuestionSet {
 export interface QuestionAnswer {
   questionId: string;
   answer: string;
+  roleTags: string[];
+  roleDetails?: Record<string, string>;
   skipped: boolean;
 }
 

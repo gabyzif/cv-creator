@@ -11,8 +11,8 @@ export default function LandingPage() {
           <p className="eyebrow">CV Upgrader</p>
           <h1 className="hero-card__title">Start your CV with a calmer, smarter workflow.</h1>
           <p className="hero-card__text">
-            Sign in or create your account to keep your projects, questions, and draft progress in
-            the database from the start.
+            Sign in with Google or create your account with email and password to keep your
+            projects, questions, and draft progress in the database from the start.
           </p>
           <div className="hero-card__actions">
             <Link className="button button--primary" href="/login">

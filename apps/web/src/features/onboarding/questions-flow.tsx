@@ -2,7 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { GeneratedCvDraft, GeneratedQuestionSet, QuestionAnswer } from "@cv-upgrader/shared";
+import type {
+  GeneratedCvDraft,
+  GeneratedQuestionSet,
+  PersistedProjectLlmUsage,
+  QuestionAnswer
+} from "@cv-upgrader/shared";
 import { Stepper } from "../../components/ui/stepper";
 import { TextArea } from "../../components/ui/text-area";
 import {
@@ -21,12 +26,16 @@ import {
 
 export function QuestionsFlow() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, setActiveProjectId } = useAuth();
+  const onboardingDraft = loadOnboardingDraft();
+  const isDevelopment = process.env.NODE_ENV !== "production";
   const [questionIndex, setQuestionIndex] = useState(0);
   const [questionSet, setQuestionSet] = useState<GeneratedQuestionSet | null>(null);
   const [answers, setAnswers] = useState<QuestionAnswer[]>([]);
   const [currentAnswer, setCurrentAnswer] = useState("");
+  const [aiUsage, setAiUsage] = useState<PersistedProjectLlmUsage | null>(null);
   const [isGeneratingDraft, setIsGeneratingDraft] = useState(false);
+  const [isRegeneratingQuestions, setIsRegeneratingQuestions] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
@@ -36,7 +45,7 @@ export function QuestionsFlow() {
       const localQuestionSet = loadQuestionSet();
       const localAnswers = loadQuestionAnswers();
 
-      if (!user || user.sessionType !== "authenticated") {
+      if (!user?.id) {
         if (isMounted) {
           setQuestionSet(localQuestionSet);
           setAnswers(localAnswers);
@@ -47,10 +56,13 @@ export function QuestionsFlow() {
 
       try {
         const response = await loadRemoteProjectState(ACTIVE_PROJECT_ID, user.id);
+        const nextQuestionSet = response.item?.questionSet ?? localQuestionSet;
+        const nextAnswers = response.item?.questionAnswers ?? localAnswers;
 
         if (isMounted) {
-          setQuestionSet(response.item?.questionSet ?? localQuestionSet);
-          setAnswers(response.item?.questionAnswers ?? localAnswers);
+          setQuestionSet(nextQuestionSet);
+          setAnswers(nextAnswers);
+          setAiUsage(response.item?.aiUsage ?? null);
         }
       } catch {
         if (isMounted) {
@@ -65,7 +77,15 @@ export function QuestionsFlow() {
     return () => {
       isMounted = false;
     };
-  }, [user]);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || user.activeProjectId === ACTIVE_PROJECT_ID) {
+      return;
+    }
+
+    void setActiveProjectId(ACTIVE_PROJECT_ID);
+  }, [setActiveProjectId, user?.activeProjectId, user?.id]);
 
   useEffect(() => {
     if (!questionSet) {
@@ -78,7 +98,12 @@ export function QuestionsFlow() {
       questionIndex
     );
 
-    setCurrentAnswer(existingAnswer?.answer ?? "");
+    setCurrentAnswer(
+      existingAnswer?.answer ??
+        questionSet.questions[questionIndex]?.suggestedAnswer ??
+        questionSet.questions[questionIndex]?.exampleAnswer ??
+        ""
+    );
   }, [answers, questionIndex, questionSet]);
 
   if (!questionSet) {
@@ -96,6 +121,33 @@ export function QuestionsFlow() {
     const nextAnswer: QuestionAnswer = {
       questionId: currentQuestion.id,
       answer: skipped ? "" : currentAnswer,
+      roleTags: [],
+      skipped
+    };
+
+    const nextAnswers = [
+      ...answers.filter((item) => item.questionId !== currentQuestion.id),
+      nextAnswer
+    ];
+
+    setAnswers(nextAnswers);
+    saveQuestionAnswers(nextAnswers);
+
+    if (user && user.sessionType === "authenticated") {
+      void saveRemoteProjectState(ACTIVE_PROJECT_ID, {
+        userId: user.id,
+        questionAnswers: nextAnswers
+      });
+    }
+
+    return nextAnswers;
+  };
+
+  const persistSpecificAnswer = (answerValue: string, skipped: boolean) => {
+    const nextAnswer: QuestionAnswer = {
+      questionId: currentQuestion.id,
+      answer: skipped ? "" : answerValue,
+      roleTags: [],
       skipped
     };
 
@@ -124,6 +176,7 @@ export function QuestionsFlow() {
       .map((question) => ({
         questionId: question.id,
         answer: "",
+        roleTags: [],
         skipped: true
       }));
 
@@ -161,8 +214,6 @@ export function QuestionsFlow() {
           currentAnswer.trim() || currentQuestion.required ? persistAnswer(false) : persistAnswer(true)
         )
       : persistAnswer(false);
-    const onboardingDraft = loadOnboardingDraft();
-
     setIsGeneratingDraft(true);
     setErrorMessage("");
 
@@ -185,7 +236,9 @@ export function QuestionsFlow() {
           cvHighlights: onboardingDraft.cvHighlights,
           missingDetails: onboardingDraft.missingDetails,
           questions: questionSet.questions,
-          answers: persistedAnswers
+          answers: persistedAnswers,
+          projectId: ACTIVE_PROJECT_ID,
+          userId: user?.sessionType === "authenticated" ? user.id : undefined
         })
       });
 
@@ -206,6 +259,9 @@ export function QuestionsFlow() {
           generatedDraft: data.item,
           questionAnswers: persistedAnswers
         });
+
+        const refreshedState = await loadRemoteProjectState(ACTIVE_PROJECT_ID, user.id);
+        setAiUsage(refreshedState.item?.aiUsage ?? null);
       }
 
       router.push("/app/projects/project-1/edit");
@@ -220,36 +276,97 @@ export function QuestionsFlow() {
     }
   };
 
+  const handleRegenerateQuestions = async () => {
+    setIsRegeneratingQuestions(true);
+    setErrorMessage("");
+
+    try {
+      const response = await fetch("http://localhost:4000/api/ai/answer-enhance", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          questionnaire: {
+            fullName: onboardingDraft.fullName,
+            cvLanguage: onboardingDraft.cvLanguage,
+            spokenLanguages: onboardingDraft.spokenLanguages,
+            targetRole: onboardingDraft.targetRole,
+            roleContext: onboardingDraft.roleContext,
+            jobDescription: onboardingDraft.jobDescription,
+            oldCvText: onboardingDraft.oldCvText,
+            linkedInText: onboardingDraft.linkedInText,
+            cvGoals: onboardingDraft.cvGoals,
+            cvHighlights: onboardingDraft.cvHighlights,
+            missingDetails: onboardingDraft.missingDetails
+          },
+          question: currentQuestion,
+          currentAnswer,
+          projectId: ACTIVE_PROJECT_ID,
+          userId: user?.sessionType === "authenticated" ? user.id : undefined
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error("Response regeneration failed");
+      }
+
+      const data = (await response.json()) as { item: { answer: string } };
+      const nextAnswer = data.item.answer || currentAnswer;
+      setCurrentAnswer(nextAnswer);
+      persistSpecificAnswer(nextAnswer, false);
+
+      if (user && user.sessionType === "authenticated") {
+        const refreshedState = await loadRemoteProjectState(ACTIVE_PROJECT_ID, user.id);
+        setAiUsage(refreshedState.item?.aiUsage ?? null);
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "We could not regenerate the response right now."
+      );
+    } finally {
+      setIsRegeneratingQuestions(false);
+    }
+  };
+
   return (
     <main className="flow-page">
       <section className="question-card">
         <Stepper currentStep={questionIndex + 1} label="AI questions" totalSteps={questionSet.questions.length} />
         <p className="eyebrow">Question {questionIndex + 1}</p>
         <h1 className="question-card__title">{currentQuestion.prompt}</h1>
-        <p className="question-card__text">
-          {questionSet.roleSummary} {currentQuestion.helperText}
-        </p>
         <p className="question-meta">
-          {currentQuestion.required ? "Required question" : "Optional question"} ·{" "}
-          {currentQuestion.whyThisMatters}
+          {currentQuestion.required ? "Required" : "Optional"} · {currentQuestion.helperText}
         </p>
         <div className="button-row">
           <button
             className="button button--secondary"
-            disabled={isGeneratingDraft}
+            disabled={isGeneratingDraft || isRegeneratingQuestions}
             onClick={() => {
-              void handleGenerateDraft(true);
+              void handleRegenerateQuestions();
             }}
             type="button"
           >
-            Skip questions and generate CV
+            {isRegeneratingQuestions ? "Regenerating response..." : "Regenerate response with new AI"}
           </button>
         </div>
         {errorMessage ? <p className="form-error">{errorMessage}</p> : null}
+        {isDevelopment && aiUsage ? (
+          <div className="dev-usage-panel">
+            <p className="dev-usage-panel__title">Dev token tracking</p>
+            <p className="dev-usage-panel__text">
+              {aiUsage.llmCalls} calls · {aiUsage.tokensIn.toLocaleString()} in ·{" "}
+              {aiUsage.tokensOut.toLocaleString()} out · $
+              {aiUsage.estimatedCostUsd.toFixed(4)} estimated
+            </p>
+          </div>
+        ) : null}
         <TextArea
           label="Your answer"
           onChange={(event) => setCurrentAnswer(event.target.value)}
-          placeholder="Add the clearest details you can. Numbers, tools, team size, and business impact all help."
+          placeholder="Write the answer naturally and mention the role or company inline when needed, e.g. '~5 tickets/day resolved in Soctic' or '420+ devices managed in Emas IT'."
           rows={8}
           value={currentAnswer}
         />

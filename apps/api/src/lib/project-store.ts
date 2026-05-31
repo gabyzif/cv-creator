@@ -1,4 +1,11 @@
-import type { PersistedProjectState, SaveProjectStateInput } from "@cv-upgrader/shared";
+import type {
+  PersistedLlmModule,
+  PersistedLlmUsageByModule,
+  PersistedLlmUsageEvent,
+  PersistedProjectLlmUsage,
+  PersistedProjectState,
+  SaveProjectStateInput
+} from "@cv-upgrader/shared";
 
 type MongoModule = {
   MongoClient: new (uri: string) => {
@@ -19,6 +26,7 @@ type MongoModule = {
 const memoryStore = new Map<string, PersistedProjectState>();
 const MONGODB_DB_NAME = process.env.MONGODB_DB_NAME ?? "cv_upgrader";
 const MONGODB_COLLECTION_NAME = process.env.MONGODB_COLLECTION_NAME ?? "cv_projects";
+const MAX_LLM_EVENTS = 50;
 
 let mongoClientPromise: Promise<InstanceType<MongoModule["MongoClient"]> | null> | null = null;
 let hasLoggedMongoWarning = false;
@@ -87,8 +95,68 @@ function createDefaultState(projectId: string, userId: string): PersistedProject
     questionSet: null,
     questionAnswers: [],
     generatedDraft: null,
+    aiUsage: createEmptyUsageSummary(),
+    llmEvents: [],
     createdAt: now,
     updatedAt: now
+  };
+}
+
+function createEmptyUsageByModule(): Record<PersistedLlmModule, PersistedLlmUsageByModule> {
+  return {
+    "question-generation": {
+      llmCalls: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      estimatedCostUsd: 0
+    },
+    "question-assist": {
+      llmCalls: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      estimatedCostUsd: 0
+    },
+    "draft-generation": {
+      llmCalls: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      estimatedCostUsd: 0
+    }
+  };
+}
+
+function createEmptyUsageSummary(): PersistedProjectLlmUsage {
+  return {
+    llmCalls: 0,
+    tokensIn: 0,
+    tokensOut: 0,
+    estimatedCostUsd: 0,
+    byModule: createEmptyUsageByModule()
+  };
+}
+
+function mergeUsageSummary(
+  current: PersistedProjectLlmUsage | undefined,
+  event: PersistedLlmUsageEvent
+): PersistedProjectLlmUsage {
+  const usage = current ?? createEmptyUsageSummary();
+  const nextByModule = {
+    ...usage.byModule,
+    [event.module]: {
+      llmCalls: usage.byModule[event.module].llmCalls + 1,
+      tokensIn: usage.byModule[event.module].tokensIn + event.tokensIn,
+      tokensOut: usage.byModule[event.module].tokensOut + event.tokensOut,
+      estimatedCostUsd:
+        usage.byModule[event.module].estimatedCostUsd + event.estimatedCostUsd
+    }
+  };
+
+  return {
+    llmCalls: usage.llmCalls + 1,
+    tokensIn: usage.tokensIn + event.tokensIn,
+    tokensOut: usage.tokensOut + event.tokensOut,
+    estimatedCostUsd: usage.estimatedCostUsd + event.estimatedCostUsd,
+    byModule: nextByModule
   };
 }
 
@@ -123,6 +191,9 @@ export async function saveProjectState(input: SaveProjectStateInput) {
       input.questionAnswers !== undefined ? input.questionAnswers : current.questionAnswers,
     generatedDraft:
       input.generatedDraft !== undefined ? input.generatedDraft : current.generatedDraft,
+    aiUsage:
+      input.aiUsage !== undefined ? input.aiUsage : current.aiUsage ?? createEmptyUsageSummary(),
+    llmEvents: input.llmEvents !== undefined ? input.llmEvents : current.llmEvents ?? [],
     updatedAt: new Date().toISOString()
   };
   const { createdAt, ...mutableState } = nextState;
@@ -157,4 +228,28 @@ export async function saveProjectState(input: SaveProjectStateInput) {
 
 export function isMongoConfigured() {
   return Boolean(process.env.MONGODB_URI);
+}
+
+export async function recordLlmUsageEvent(
+  projectId: string,
+  userId: string,
+  eventInput: Omit<PersistedLlmUsageEvent, "timestamp">
+) {
+  const current = (await loadProjectState(projectId, userId)).item ??
+    createDefaultState(projectId, userId);
+
+  const event: PersistedLlmUsageEvent = {
+    ...eventInput,
+    timestamp: new Date().toISOString()
+  };
+
+  const nextUsage = mergeUsageSummary(current.aiUsage, event);
+  const nextEvents = [event, ...(current.llmEvents ?? [])].slice(0, MAX_LLM_EVENTS);
+
+  return saveProjectState({
+    projectId,
+    userId,
+    aiUsage: nextUsage,
+    llmEvents: nextEvents
+  });
 }

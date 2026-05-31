@@ -28,24 +28,16 @@ import {
 
 const importSteps = [
   {
-    title: "Bring in the old CV",
-    description: "Upload or paste the resume content your friend already has, even if it feels outdated."
+    title: "Bring in the source material",
+    description: "Upload or paste the old CV and add LinkedIn or profile text if you have it."
   },
   {
     title: "Set the candidate identity",
     description: "Capture the name, the language of the CV, and any spoken languages we should surface."
   },
   {
-    title: "Add LinkedIn or profile text",
-    description: "The user pastes their own LinkedIn or profile content. We are not scraping anything."
-  },
-  {
     title: "Clarify the ideal job",
     description: "Capture the ideal role and any context that should shape the questions and the first CV draft."
-  },
-  {
-    title: "Say what should matter most",
-    description: "This lighter step lets you directly say what should be emphasized, changed, or added in the new CV."
   },
   {
     title: "Paste an example job offer",
@@ -62,10 +54,11 @@ const cvLanguageOptions = [
   { label: "Italian", value: "Italian" },
   { label: "Portuguese", value: "Portuguese" }
 ];
+const CURRENT_QUESTION_SET_VERSION = 2;
 
 export function ImportFlow() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, setActiveProjectId } = useAuth();
   const [stepIndex, setStepIndex] = useState(0);
   const [selectedCvFile, setSelectedCvFile] = useState<File | null>(null);
   const [draft, setDraft] = useState<OnboardingDraft>(defaultOnboardingDraft);
@@ -81,7 +74,7 @@ export function ImportFlow() {
     const hydrate = async () => {
       const localDraft = loadOnboardingDraft();
 
-      if (!user || user.sessionType !== "authenticated") {
+      if (!user?.id) {
         if (isMounted) {
           setDraft(localDraft);
           setHasHydratedDraft(true);
@@ -111,7 +104,15 @@ export function ImportFlow() {
     return () => {
       isMounted = false;
     };
-  }, [user]);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || user.activeProjectId === ACTIVE_PROJECT_ID) {
+      return;
+    }
+
+    void setActiveProjectId(ACTIVE_PROJECT_ID);
+  }, [setActiveProjectId, user?.activeProjectId, user?.id]);
 
   useEffect(() => {
     if (!hasHydratedDraft) {
@@ -120,7 +121,7 @@ export function ImportFlow() {
 
     saveOnboardingDraft(draft);
 
-    if (!user || user.sessionType !== "authenticated") {
+    if (!user?.id) {
       return;
     }
 
@@ -128,7 +129,7 @@ export function ImportFlow() {
       userId: user.id,
       onboardingDraft: draft
     });
-  }, [draft, hasHydratedDraft, user]);
+  }, [draft, hasHydratedDraft, user?.id]);
 
   const updateDraft = <K extends keyof OnboardingDraft>(key: K, value: OnboardingDraft[K]) => {
     setDraft((current) => ({
@@ -149,7 +150,10 @@ export function ImportFlow() {
     const existingLocalQuestionSet = loadQuestionSet();
     const existingLocalAnswers = loadQuestionAnswers();
 
-    if (existingLocalQuestionSet) {
+    if (
+      existingLocalQuestionSet &&
+      shouldReuseQuestionSet(existingLocalQuestionSet, existingLocalAnswers)
+    ) {
       saveQuestionSet(existingLocalQuestionSet);
       saveQuestionAnswers(existingLocalAnswers);
       setIsGeneratingQuestions(false);
@@ -161,12 +165,19 @@ export function ImportFlow() {
       try {
         const existingRemoteState = await loadRemoteProjectState(ACTIVE_PROJECT_ID, user.id);
 
-        if (existingRemoteState.item?.questionSet) {
+        if (
+          existingRemoteState.item?.questionSet &&
+          shouldReuseQuestionSet(
+            existingRemoteState.item.questionSet,
+            existingRemoteState.item.questionAnswers ?? []
+          )
+        ) {
           saveQuestionSet(existingRemoteState.item.questionSet);
           saveQuestionAnswers(existingRemoteState.item.questionAnswers ?? []);
           if (existingRemoteState.item.generatedDraft) {
             saveGeneratedCvDraft(existingRemoteState.item.generatedDraft);
           }
+
           setIsGeneratingQuestions(false);
           router.push("/app/projects/new/questions");
           return;
@@ -196,7 +207,11 @@ export function ImportFlow() {
         headers: {
           "Content-Type": "application/json"
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          ...payload,
+          projectId: ACTIVE_PROJECT_ID,
+          userId: user?.sessionType === "authenticated" ? user.id : undefined
+        })
       });
 
       if (!response.ok) {
@@ -254,6 +269,14 @@ export function ImportFlow() {
                 rows={8}
                 value={draft.oldCvText}
               />
+              <TextArea
+                hint="Optional, but very useful. Paste LinkedIn text or a short profile summary here."
+                label="LinkedIn or profile content"
+                onChange={(event) => updateDraft("linkedInText", event.target.value)}
+                placeholder="Paste LinkedIn text or profile content..."
+                rows={8}
+                value={draft.linkedInText}
+              />
             </>
           ) : null}
 
@@ -284,17 +307,6 @@ export function ImportFlow() {
           ) : null}
 
           {stepIndex === 2 ? (
-            <TextArea
-              hint="El usuario pega su propio LinkedIn o una descripción de lo que hace."
-              label="LinkedIn or profile content"
-              onChange={(event) => updateDraft("linkedInText", event.target.value)}
-              placeholder="Pega aquí el contenido de LinkedIn o una descripción del perfil..."
-              rows={10}
-              value={draft.linkedInText}
-            />
-          ) : null}
-
-          {stepIndex === 3 ? (
             <>
               <TextField
                 label="Ideal job"
@@ -313,36 +325,7 @@ export function ImportFlow() {
             </>
           ) : null}
 
-          {stepIndex === 4 ? (
-            <>
-              <TextArea
-                hint="Describe the kind of result you want from this CV."
-                label="What are they aiming for?"
-                onChange={(event) => updateDraft("cvGoals", event.target.value)}
-                placeholder="e.g. Move into a stronger operations role in a larger company..."
-                rows={6}
-                value={draft.cvGoals}
-              />
-              <TextArea
-                hint="Call out the wins, strengths, or positioning that must stand out."
-                label="What should this CV emphasize?"
-                onChange={(event) => updateDraft("cvHighlights", event.target.value)}
-                placeholder="e.g. Process improvement, team leadership, KPI ownership..."
-                rows={6}
-                value={draft.cvHighlights}
-              />
-              <TextArea
-                hint="Use this if important experience is missing or too weak in the old CV."
-                label="Anything important missing from the old CV?"
-                onChange={(event) => updateDraft("missingDetails", event.target.value)}
-                placeholder="e.g. Managed 12 people, reduced delivery delays, worked with SAP..."
-                rows={6}
-                value={draft.missingDetails}
-              />
-            </>
-          ) : null}
-
-          {stepIndex === 5 ? (
+          {stepIndex === 3 ? (
             <TextArea
               hint="Opcional. Si tienes una vacante real o una job description parecida, pégala aquí. Si no, seguimos solo con el trabajo ideal."
               label="Example job offer (optional)"
@@ -385,4 +368,33 @@ export function ImportFlow() {
       </div>
     </main>
   );
+}
+
+function questionSetSupportsExamples(questionSet: GeneratedQuestionSet) {
+  return questionSet.questions.every(
+    (question) =>
+      typeof question.exampleAnswer === "string" &&
+      question.exampleAnswer.trim().length > 0
+  );
+}
+
+function questionSetIsCurrent(questionSet: GeneratedQuestionSet) {
+  return (questionSet.version ?? 1) >= CURRENT_QUESTION_SET_VERSION;
+}
+
+function hasMeaningfulAnswers(questionAnswers: { answer: string; skipped: boolean }[]) {
+  return questionAnswers.some(
+    (answer) => answer.answer.trim().length > 0 || answer.skipped
+  );
+}
+
+function shouldReuseQuestionSet(
+  questionSet: GeneratedQuestionSet,
+  questionAnswers: { answer: string; skipped: boolean }[]
+) {
+  if (hasMeaningfulAnswers(questionAnswers)) {
+    return true;
+  }
+
+  return questionSetSupportsExamples(questionSet) && questionSetIsCurrent(questionSet);
 }

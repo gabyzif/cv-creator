@@ -1,11 +1,20 @@
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
+import GoogleProvider from "next-auth/providers/google";
 import { compare } from "bcryptjs";
-import { findUserByEmail, findUserById } from "../users/user-store";
+import { findUserByEmail, findUserById, upsertGoogleUser } from "../users/user-store";
 
 const AUTH_PAGES = {
   signIn: "/login"
 } satisfies NextAuthOptions["pages"];
+
+const googleProvider =
+  process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET
+    ? GoogleProvider({
+        clientId: process.env.AUTH_GOOGLE_ID,
+        clientSecret: process.env.AUTH_GOOGLE_SECRET
+      })
+    : null;
 
 export const authOptions: NextAuthOptions = {
   pages: AUTH_PAGES,
@@ -14,6 +23,7 @@ export const authOptions: NextAuthOptions = {
     strategy: "jwt"
   },
   providers: [
+    ...(googleProvider ? [googleProvider] : []),
     CredentialsProvider({
       name: "Credentials",
       credentials: {
@@ -59,11 +69,53 @@ export const authOptions: NextAuthOptions = {
     })
   ],
   callbacks: {
-    async jwt({ token, user }) {
+    async signIn({ account, profile }) {
+      if (account?.provider !== "google") {
+        return true;
+      }
+
+      const email = typeof profile?.email === "string" ? profile.email.trim().toLowerCase() : "";
+      const name = typeof profile?.name === "string" ? profile.name : email.split("@")[0] || "User";
+      const isEmailVerified =
+        typeof profile === "object" &&
+        profile !== null &&
+        "email_verified" in profile &&
+        (profile as { email_verified?: boolean }).email_verified === true;
+
+      if (!email || !isEmailVerified) {
+        return false;
+      }
+
+      await upsertGoogleUser({
+        email,
+        name
+      });
+
+      return true;
+    },
+    async jwt({ token, user, account, trigger, session }) {
       const nextToken = { ...token };
+
+      if (trigger === "update" && session) {
+        const sessionWithProject = session as { activeProjectId?: string | null };
+        nextToken.activeProjectId =
+          typeof sessionWithProject.activeProjectId === "string"
+            ? sessionWithProject.activeProjectId
+            : sessionWithProject.activeProjectId === null
+              ? null
+              : nextToken.activeProjectId;
+      }
 
       if (user?.id) {
         nextToken.sub = user.id;
+      }
+
+      if (account?.provider === "google" && typeof nextToken.email === "string") {
+        const appUserFromGoogle = await findUserByEmail(nextToken.email);
+
+        if (appUserFromGoogle) {
+          nextToken.sub = appUserFromGoogle._id;
+        }
       }
 
       if (nextToken.sub) {

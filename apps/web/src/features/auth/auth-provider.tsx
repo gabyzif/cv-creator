@@ -1,8 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { createContext, useContext, useMemo } from "react";
-import { SessionProvider, signIn, signOut, useSession } from "next-auth/react";
+import { createContext, useCallback, useContext, useMemo } from "react";
+import { getSession, SessionProvider, signIn, signOut, useSession } from "next-auth/react";
 import { registerWithPasswordAction } from "../../app/actions/auth-actions";
 
 export interface AuthUser {
@@ -17,15 +17,39 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   isReady: boolean;
+  sessionStatus: "loading" | "authenticated" | "unauthenticated";
   errorMessage: string;
-  signInWithPassword: (email: string, password: string) => Promise<{ error?: string }>;
+  signInWithPassword: (
+    email: string,
+    password: string,
+    callbackUrl?: string
+  ) => Promise<{ error?: string }>;
   registerWithPassword: (email: string, password: string) => Promise<{ error?: string }>;
+  signInWithGoogle: (callbackUrl?: string) => Promise<{ error?: string }>;
+  setActiveProjectId: (activeProjectId: string | null) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+async function waitForSession(timeoutMs = 5000, intervalMs = 150) {
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    const session = await getSession();
+
+    if (session?.user?.id) {
+      return session;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+
+  return null;
+}
+
 function AuthProviderInner({ children }: { children: ReactNode }) {
-  const { data, status } = useSession();
+  const { data, status, update } = useSession();
   const isReady = status !== "loading";
   const user = data?.user
     ? {
@@ -38,23 +62,34 @@ function AuthProviderInner({ children }: { children: ReactNode }) {
       }
     : null;
 
-  const signInWithPassword = async (email: string, password: string) => {
+  const currentActiveProjectId = data?.user?.activeProjectId ?? null;
+
+  const signInWithPassword = useCallback(async (email: string, password: string, callbackUrl = "/app") => {
     const response = await signIn("credentials", {
       email,
       password,
-      redirect: false
+      redirect: false,
+      callbackUrl
     });
 
-    if (response?.error) {
+    if (response?.error || !response?.ok) {
       return {
         error: "We could not log you in."
       };
     }
 
-    return {};
-  };
+    const session = await waitForSession();
 
-  const registerWithPassword = async (email: string, password: string) => {
+    if (!session?.user?.id) {
+      return {
+        error: "We could not restore your session."
+      };
+    }
+
+    return {};
+  }, []);
+
+  const registerWithPassword = useCallback(async (email: string, password: string) => {
     const name = email.split("@")[0] || "User";
     const result = await registerWithPasswordAction({
       email,
@@ -69,24 +104,61 @@ function AuthProviderInner({ children }: { children: ReactNode }) {
     }
 
     return {};
-  };
+  }, []);
 
-  const signOutUser = async () => {
+  const signInWithGoogle = useCallback(async (callbackUrl = "/app") => {
+    const response = await signIn("google", {
+      callbackUrl
+    });
+
+    if (response?.error) {
+      return {
+        error: "We could not start Google sign-in."
+      };
+    }
+
+    return {};
+  }, []);
+
+  const signOutUser = useCallback(async () => {
     await signOut({
       redirect: false
     });
-  };
+  }, []);
+
+  const setActiveProjectId = useCallback(async (activeProjectId: string | null) => {
+    if (currentActiveProjectId === activeProjectId) {
+      return;
+    }
+
+    await fetch("/api/app-user/active-project", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        activeProjectId
+      })
+    });
+
+    await update({
+      activeProjectId
+    });
+  }, [currentActiveProjectId, update]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       isReady,
+      sessionStatus: status,
       errorMessage: "",
       signInWithPassword,
       registerWithPassword,
+      signInWithGoogle,
+      setActiveProjectId,
       signOut: signOutUser
     }),
-    [isReady, user]
+    [isReady, registerWithPassword, setActiveProjectId, signInWithGoogle, signInWithPassword, signOutUser, status, user]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -17,6 +17,8 @@ const fastQuestions: GeneratedCvQuestion[] = [
     id: "update-fast-1",
     prompt: "What ideal job should this updated CV target now?",
     helperText: "This helps the update aim at the right direction instead of only polishing old content.",
+    exampleAnswer: "",
+    suggestedAnswer: "",
     category: "keywords",
     required: true,
     whyThisMatters: "The update should align to the next opportunity, not just the past one."
@@ -25,6 +27,8 @@ const fastQuestions: GeneratedCvQuestion[] = [
     id: "update-fast-2",
     prompt: "What parts of the current CV are already strong and should definitely stay visible?",
     helperText: "Call out the strongest experience, wins, scope, or positioning already present.",
+    exampleAnswer: "",
+    suggestedAnswer: "",
     category: "achievements",
     required: true,
     whyThisMatters: "This avoids losing strong material while we improve the weaker parts."
@@ -33,6 +37,8 @@ const fastQuestions: GeneratedCvQuestion[] = [
     id: "update-fast-3",
     prompt: "What feels weakest or most outdated in the current CV?",
     helperText: "Examples: weak summary, unclear dates, no metrics, missing tools, too generic wording.",
+    exampleAnswer: "",
+    suggestedAnswer: "",
     category: "gaps",
     required: true,
     whyThisMatters: "It tells the update draft exactly what needs attention first."
@@ -60,6 +66,7 @@ export function UpdateFastQuestionsPageView() {
     const nextAnswer: QuestionAnswer = {
       questionId: currentQuestion.id,
       answer: answerValue,
+      roleTags: [],
       skipped: false
     };
 

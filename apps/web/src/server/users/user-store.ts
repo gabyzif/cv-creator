@@ -94,3 +94,63 @@ export async function verifyUserEmailByToken(token: string) {
 
   return result ? mapUserRecord(result) : null;
 }
+
+export async function upsertGoogleUser(input: {
+  email: string;
+  name: string;
+}) {
+  const db = await getMongoDb();
+  const now = new Date();
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const result = await db.collection<UserRecord>(USERS_COLLECTION).findOneAndUpdate(
+    {
+      email: normalizedEmail
+    },
+    {
+      $set: {
+        email: normalizedEmail,
+        name: input.name.trim() || normalizedEmail.split("@")[0] || "User",
+        emailVerified: now,
+        updatedAt: now,
+        "auth.emailVerificationToken": null,
+        "auth.emailVerificationExpiresAt": null
+      },
+      $setOnInsert: {
+        activeProjectId: null,
+        profile: null,
+        createdAt: now
+      }
+    },
+    {
+      upsert: true,
+      returnDocument: "after"
+    }
+  );
+
+  return result ? mapUserRecord(result) : null;
+}
+
+export async function updateUserActiveProjectId(userId: string, activeProjectId: string | null) {
+  if (!ObjectId.isValid(userId)) {
+    return null;
+  }
+
+  const db = await getMongoDb();
+  const now = new Date();
+  const result = await db.collection<UserRecord>(USERS_COLLECTION).findOneAndUpdate(
+    {
+      _id: new ObjectId(userId)
+    },
+    {
+      $set: {
+        activeProjectId,
+        updatedAt: now
+      }
+    },
+    {
+      returnDocument: "after"
+    }
+  );
+
+  return result ? mapUserRecord(result) : null;
+}
